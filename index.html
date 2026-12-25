@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Stavost – regnskab</title>
+<meta name="theme-color" content="#14503c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 100 100%27%3E%3Ctext y=%27.9em%27 font-size=%2790%27%3E♣%3C/text%3E%3C/svg%3E">
+<style>
+:root{--bg:#14503c;--card:#fffdf6;--ink:#172a23;--mute:#66756d;--line:#dcd8c8;--acc:#b3263a;--gold:#f2c14e;--on:#fff}
+[data-theme=dark]{--bg:#101820;--card:#1d2833;--ink:#eef2f4;--mute:#9aabb8;--line:#354452;--acc:#d9475b}
+[data-theme=blue]{--bg:#23395d}
+*{box-sizing:border-box}
+body{margin:0;background:radial-gradient(ellipse at top,#ffffff1c,transparent 70%),var(--bg) fixed;color:var(--ink);font:16px/1.4 system-ui,sans-serif;min-height:100vh}
+main{max-width:720px;margin:auto;padding:14px}
+header{display:flex;justify-content:space-between;align-items:center;color:var(--on)}
+header button{color:var(--ink)}
+h1{font:700 2.1rem Georgia,serif;margin:6px 0}
+h2{font:700 1.4rem Georgia,serif;margin:0 0 4px}
+button,input,select{font:inherit;color:inherit}
+button{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:9px 14px;cursor:pointer;min-height:44px}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.primary{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700;width:100%;margin-top:14px}
+.panel{background:var(--card);border-radius:18px;padding:18px;margin-top:12px;box-shadow:0 10px 30px #0004}
+input[type=text],input[type=number],select{background:transparent;border:1px solid var(--line);border-radius:10px;padding:9px;width:100%;min-height:44px}
+select option{color:#000}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.row b{overflow-wrap:anywhere;flex:1}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;padding:0;font-size:1.4rem}
+.step input{width:64px!important;text-align:center}
+.tabs{display:grid;grid-template-columns:repeat(6,1fr);gap:5px;margin-top:8px}
+.tabs button{padding:5px 0;font-size:.75rem}
+.tabs span{display:block;font-size:1.3rem}
+.tabs .cur{background:var(--gold);border-color:var(--gold);color:#222}
+.pick{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+.pick .sel{background:var(--acc);color:#fff;border-color:var(--acc)}
+.note{color:var(--mute);margin:4px 0}
+.err{color:var(--acc);font-weight:600}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;text-align:center;font-variant-numeric:tabular-nums}
+th,td{padding:8px 5px;border-bottom:1px solid var(--line);white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+tfoot td{font-weight:800;font-size:1.25rem}
+.lead{background:#f2c14e44}
+dialog{border:0;border-radius:18px;background:var(--card);color:var(--ink);width:min(440px,94vw);padding:18px}
+dialog::backdrop{background:#000a}
+dialog label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:8px 0}
+dialog label input[type=number],dialog label select{width:120px}
+</style>
+</head>
+<body>
+<main>
+<header><h1>♣ Stavost</h1><button id="gear">⚙ Indstillinger</button></header>
+<div id="app"></div>
+</main>
+<dialog id="dlg"></dialog>
+<script>
+const R=[
+{n:'Stik',i:'🂠',k:'stik',h:'Hvor mange stik fik hver spiller?'},
+{n:'Klør',i:'♣',k:'klor',h:'Hvor mange klør fik hver spiller?'},
+{n:'Damer',i:'Q',k:'dame',h:'Hvor mange dronninger fik hver spiller?'},
+{n:'5 + K',i:'♠',k:'s5',h:'Hvem fik spar 5 og spar konge?'},
+{n:'Sidste',i:'★',k:'sidste',h:'Hvem fik sidste stik?'},
+{n:'Kabale',i:'▤',k:'streg',h:'Hvor mange streger fik hver spiller?'}];
+const DEF={stik:1,klor:2,dame:3,s5:5,sk:5,sidste:10,streg:3,tricks:0,clubs:13,queens:4,check:true,low:true,theme:'green'};
+let S={cfg:{...DEF},count:4,names:[],started:false,data:[null,null,null,null,null,null],cur:0},draft=null,armed='';
+try{const x=JSON.parse(localStorage.getItem('stavost'));if(x)S={...S,...x,cfg:{...DEF,...x.cfg}}}catch(e){}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const save=()=>{try{localStorage.setItem('stavost',JSON.stringify(S))}catch(e){}};
+const tricks=()=>S.cfg.tricks||Math.floor(52/S.names.length);
+const target=r=>[tricks(),S.cfg.clubs,S.cfg.queens][r];
+function pts(r,p){const d=S.data[r],c=S.cfg;if(!d)return 0;
+ if(r==3)return (d.a===p?c.s5:0)+(d.b===p?c.sk:0);
+ if(r==4)return d.a===p?c.sidste:0;
+ return d[p]*c[R[r].k]}
+const total=p=>R.reduce((t,_,r)=>t+pts(r,p),0);
+function newDraft(){const r=S.cur,d=S.data[r];draft=d?JSON.parse(JSON.stringify(d)):r==3?{a:null,b:null}:r==4?{a:null}:S.names.map(()=>0)}
+function problem(){const r=S.cur;
+ if(r==3&&(draft.a===null||draft.b===null))return'Vælg hvem der fik begge kort.';
+ if(r==4&&draft.a===null)return'Vælg en spiller.';
+ if(r<3&&S.cfg.check){const s=draft.reduce((a,b)=>a+b,0),t=target(r);if(s!==t)return`Fordelt ${s} af ${t}. ${s<t?'Der mangler '+(t-s):'Der er '+(s-t)+' for meget'}.`}
+ return''}
+function stepper(v,attr){return`<div class="step"><button ${attr} data-d="-1" aria-label="minus">−</button><input type="number" min="0" inputmode="numeric" ${attr} value="${v}"><button ${attr} data-d="1" aria-label="plus">+</button></div>`}
+function setup(){return`<div class="panel"><h2>Nyt spil</h2><p class="note">Hvor mange spillere?</p>
+<div class="pick">${[2,3,4,5,6,7,8].map(n=>`<button data-count="${n}" class="${n==S.count?'sel':''}">${n}</button>`).join('')}</div>
+${Array.from({length:S.count},(_,i)=>`<div class="row"><input type="text" maxlength="20" data-name="${i}" placeholder="Spiller ${i+1}" value="${esc(S.names[i]||'')}"></div>`).join('')}
+<button class="primary" data-act="start">Start spillet</button></div>`}
+function entry(){const r=S.cur,q=R[r];let h='';
+ const choose=(key,label)=>`<p class="note">${label}</p><div class="pick">${S.names.map((n,i)=>`<button data-key="${key}" data-p="${i}" class="${draft[key]===i?'sel':''}">${esc(n)}</button>`).join('')}</div>`;
+ if(r==3)h=choose('a','♠ 5')+choose('b','♠ Konge');
+ else if(r==4)h=choose('a','Sidste stik');
+ else h=S.names.map((n,i)=>`<div class="row"><b>${esc(n)}</b>${stepper(draft[i],`data-i="${i}"`)}</div>`).join('');
+ return`<div class="panel"><h2>Runde ${r+1}: ${q.n}</h2><p class="note">${q.h}</p>${h}<p class="err" id="err" role="status"></p><button class="primary" id="ok" data-act="ok">${S.data[r]?'Gem ændringer':'Gem runden'}</button></div>`}
+function board(){const done=S.data.filter(Boolean).length,t=S.names.map((_,i)=>total(i)),best=(S.cfg.low?Math.min:Math.max)(...t);
+ let top='';if(done==6){const w=S.names.filter((_,i)=>t[i]==best).map(esc);top=`<div class="panel" id="win"><h2>🏆 ${w.join(' og ')} ${w.length>1?'deler sejren':'vinder'}</h2><p class="note">${best} point. Tryk på en runde for at rette.</p><button class="primary" data-act="again">Nyt spil, samme spillere</button></div>`}
+ return top+`<div class="panel scroll"><h2>Stillingen</h2><table><thead><tr><th>Runde</th>${S.names.map(n=>`<th>${esc(n)}</th>`).join('')}</tr></thead><tbody>${R.map((q,r)=>`<tr><td>${q.n}</td>${S.names.map((_,i)=>`<td>${S.data[r]?pts(r,i):'–'}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr><td>I alt</td>${t.map(v=>`<td class="${done&&v==best?'lead':''}">${v}</td>`).join('')}</tr></tfoot></table></div>`}
+function render(){document.documentElement.dataset.theme=S.cfg.theme;
+ if(!S.started){$('#app').innerHTML=setup();return}
+ if(!draft)newDraft();
+ const done=S.data.every(Boolean);
+ $('#app').innerHTML=`<nav class="tabs">${R.map((q,i)=>`<button data-round="${i}" class="${i==S.cur?'cur':''}"><span>${q.i}</span>${q.n}${S.data[i]?' ✓':''}</button>`).join('')}</nav>`+(done?board()+entry():entry()+board())+`<button class="primary" data-act="new">${armed=='new'?'Tryk igen for at slette spillet':'Afslut og vælg nye spillere'}</button>`;
+ check()}
+function check(){const p=problem();$('#err').textContent=p;$('#ok').disabled=!!p}
+function reset(){S.data=[null,null,null,null,null,null];S.cur=0;draft=null}
+$('#app').addEventListener('input',e=>{const t=e.target;
+ if(t.dataset.name!==undefined){S.names[t.dataset.name]=t.value;save()}
+ if(t.dataset.i!==undefined){draft[t.dataset.i]=Math.max(0,Math.floor(+t.value||0));check()}});
+$('#app').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+ if(d.act!='new')armed='';
+ if(d.d){const i=d.i,inp=b.parentNode.querySelector('input');draft[i]=Math.max(0,draft[i]+ +d.d);inp.value=draft[i];check();return}
+ if(d.count){S.count=+d.count}
+ else if(d.key){draft[d.key]=+d.p}
+ else if(d.round){S.cur=+d.round;draft=null}
+ else if(d.act=='start'){S.names=Array.from({length:S.count},(_,i)=>(S.names[i]||'').trim()||'Spiller '+(i+1));S.started=true;reset()}
+ else if(d.act=='ok'){if(problem())return;S.data[S.cur]=draft;const n=S.data.findIndex(x=>!x);if(n>=0)S.cur=n;draft=null;save();render();scrollTo(0,0);return}
+ else if(d.act=='again'){reset()}
+ else if(d.act=='new'){if(armed=='new'){reset();S.started=false;armed=''}else armed='new'}
+ save();render()});
+const F=[['stik','Point pr. stik'],['klor','Point pr. klør'],['dame','Point pr. dronning'],['s5','Point for spar 5'],['sk','Point for spar konge'],['sidste','Point for sidste stik'],['streg','Point pr. streg'],['tricks','Stik i alt (0 = automatisk)'],['clubs','Klør i spil'],['queens','Dronninger i spil']];
+$('#gear').onclick=()=>{const c=S.cfg,d=$('#dlg');
+ d.innerHTML=`<h2>Indstillinger</h2>${F.map(([k,l])=>`<label>${l}<input type="number" min="0" id="c_${k}" value="${c[k]}"></label>`).join('')}
+<label>Tjek at antal passer<input type="checkbox" id="c_check" ${c.check?'checked':''}></label>
+<label>Vinder har<select id="c_low"><option value="1">færrest point</option><option value="0">flest point</option></select></label>
+<label>Tema<select id="c_theme"><option value="green">Grøn filt</option><option value="blue">Blå</option><option value="dark">Mørk</option></select></label>
+<button id="std">Gendan standard</button><button class="primary" id="shut">Gem indstillinger</button>`;
+ const fill=v=>{F.forEach(([k])=>$('#c_'+k).value=v[k]);$('#c_check').checked=v.check;$('#c_low').value=v.low?'1':'0';$('#c_theme').value=v.theme};
+ fill(c);$('#std').onclick=()=>fill(DEF);
+ $('#shut').onclick=()=>{F.forEach(([k])=>c[k]=Math.max(0,Math.floor(+$('#c_'+k).value||0)));c.check=$('#c_check').checked;c.low=$('#c_low').value=='1';c.theme=$('#c_theme').value;save();d.close();render()};
+ d.showModal()};
+render();
+</script>
+</body>
+</html>
